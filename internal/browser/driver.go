@@ -37,9 +37,12 @@ func launch(executable, profile string, flags []string, log io.Writer) (*child, 
 	}
 	// Invariants follow user flags: all sessions are headless, loopback-only,
 	// and isolated from interactive Chrome. GPU remains enabled by default.
+	// MacAppCodeSignClone is off because on macOS each launch otherwise
+	// leaves a clone of the Chrome app behind. Chrome merges repeated
+	// --disable-features, so a user's own list in flags still applies.
 	args := []string{"--enable-gpu"}
 	args = append(args, flags...)
-	args = append(args, "--headless=new", "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0", "--user-data-dir="+profile, "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "about:blank")
+	args = append(args, "--headless=new", "--disable-features=MacAppCodeSignClone", "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0", "--user-data-dir="+profile, "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "about:blank")
 	command := exec.Command(executable, args...)
 	browserGroup(command)
 	command.Stdout, command.Stderr = log, log
