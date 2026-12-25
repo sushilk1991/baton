@@ -70,9 +70,7 @@ then copy the rendered formula to `Formula/baton.rb` in
 `sushilk1991/homebrew-tap`. Verify `brew audit --formula --strict --online`,
 `brew install`, and `brew test` for `sushilk1991/tap/baton` against those
 published assets. No
-cross-repository token is configured. The existing CI matrix still includes
-the retired macos-13 runner required by SPEC; this draft workflow uses
-available runners.
+cross-repository token is configured.
 
 The formula renderer accepts a release version and checksums file. It
 requires one digest per Unix target before emitting any output. The formula

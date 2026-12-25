@@ -31,11 +31,11 @@ Windows runs vet, core tests, and a build without cgo. macos-latest (macOS
 26) runs Go 1.27 only: its dyld aborts Go 1.22 binaries with "missing
 LC_UUID load command", so a macOS 26 source build needs a newer Go.
 
-The required CI matrix retains `macos-13`. GitHub [retired that hosted
+The spec's CI matrix also lists `macos-13`. GitHub [retired that hosted
 runner](https://github.blog/changelog/2025-09-19-github-actions-macos-13-runner-image-is-closing-down/)
-in December 2025, so that job cannot run on a GitHub-hosted runner. A macOS
-13 runner or a spec change is required before the full CI matrix can pass.
-The immutable spec has not been changed.
+in December 2025. Its jobs waited forever and kept every run unfinished, so
+CI leaves it out. macOS 13 is therefore untested; the immutable spec has not
+been changed.
 
 ## Lanes and slots
 
@@ -1298,9 +1298,8 @@ successful installers may replace each other's verified binary.
 
 Release tags prepare drafts. The
 workflow gates its tagged source on current Linux/macOS runners and Windows
-core checks. The retired macos-13 entry remains in ordinary CI because the
-spec is immutable; it is omitted from this separate draft workflow. This
-does not establish a green run of the spec's complete hosted CI matrix.
+core checks. Neither it nor ordinary CI covers the spec's macos-13 entry,
+because GitHub retired that runner.
 
 The Homebrew formula is rendered from the checked manifest and attached to
 the draft. Copying it into sushilk1991/homebrew-tap is a later explicit
