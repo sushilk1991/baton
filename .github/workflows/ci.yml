@@ -1,11 +1,20 @@
 name: CI
 
+# Pull requests run once, not once for the push and again for the PR.
 on:
   push:
+    branches: [main]
+    tags: ["v*"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+# A new push replaces the PR's older run. Runs on main and tags always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   check:
