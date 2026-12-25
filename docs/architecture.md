@@ -255,7 +255,10 @@ learning. `BATON=off` skips scheduling and telemetry.
 Default capacity follows the spec's RAM/core formulas; unknown lane names
 have one slot. Render capacity uses effective RAM from the pressure provider,
 with one slot if probing fails. Configuration can override these defaults.
-`--weight` must fit the lane. `--mem` accepts bytes and binary K/M/G units,
+`--weight` must fit the lane. When omitted it is 1, except for `xcodebuild
+test` and `test-without-building` on simulators: those take 2 slots per
+simulator (destinations or parallel workers, whichever is more), capped at
+the lane's `max_weight`. `--mem` accepts bytes and binary K/M/G units,
 including decimal quantities that resolve to whole bytes, such as `1.5G`.
 Explicit memory overrides a learned prediction. Cache flags belong to the
 later cache item.

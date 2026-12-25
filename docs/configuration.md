@@ -66,6 +66,8 @@ matchers = ['(^|/)my-renderer(\s|$)']
 
 Fields overlay defaults individually. All counts are positive and
 `max_weight <= slots`; an omitted `max_weight` follows the resolved slots.
+A job takes one slot unless `--weight` says otherwise. `xcodebuild test` on
+simulators defaults to two slots per simulator, up to `max_weight`.
 New lanes default to one slot, a memory gate, and a 30-minute memory wait.
 An explicit unconfigured lane also gets one slot. `auto` is reserved.
 

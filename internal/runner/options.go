@@ -25,7 +25,7 @@ func parse(args []string, out io.Writer) (options, error) {
 	flags.StringVar(&opts.cacheKey, "cache-key", "", "comma-separated input globs for output caching")
 	flags.StringVar(&opts.output, "output", "", "single regular output file to cache")
 	priority := flags.String("priority", string(queue.Normal), "high, normal, or low")
-	flags.IntVar(&opts.weight, "weight", 1, "slots required")
+	flags.IntVar(&opts.weight, "weight", 1, "slots required (default 1; 2 per simulator for xcodebuild tests)")
 	memory := flags.String("mem", "", "memory budget, e.g. 4G or 512M (binary units)")
 	flags.DurationVar(&opts.maxWait, "max-wait", 0, "maximum memory delay (lane default if omitted)")
 	flags.BoolVar(&opts.quiet, "quiet", false, "silence ordinary waiting notices")
@@ -45,11 +45,10 @@ func parse(args []string, out io.Writer) (options, error) {
 	if (opts.cacheKey == "") != (opts.output == "") {
 		return opts, errors.New("cache-key and output must be provided together")
 	}
-	var waitSet bool
+	var waitSet, weightSet bool
 	flags.Visit(func(f *flag.Flag) {
-		if f.Name == "max-wait" {
-			waitSet = true
-		}
+		waitSet = waitSet || f.Name == "max-wait"
+		weightSet = weightSet || f.Name == "weight"
 	})
 	if opts.weight < 1 || (waitSet && opts.maxWait <= 0) || (opts.priority != queue.High && opts.priority != queue.Normal && opts.priority != queue.Low) {
 		return opts, errors.New("weight and max-wait must be positive; priority must be high, normal, or low")
@@ -74,6 +73,9 @@ func parse(args []string, out io.Writer) (options, error) {
 	}
 	policy := settings.Lane(opts.lane)
 	opts.slots = policy.Slots
+	if opts.lane != "" && !weightSet {
+		opts.weight = config.AutoWeight(opts.args, policy.MaxWeight)
+	}
 	if !waitSet {
 		opts.maxWait = policy.MaxWait
 	}
