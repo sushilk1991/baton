@@ -67,6 +67,26 @@ matchers = ['^custom-render( |$)']
 	}
 }
 
+func TestSimulatorTestWeight(t *testing.T) {
+	isolateHome(t)
+	writeRunConfig(t, "[lanes.build]\nslots = 4\n")
+	command := []string{"xcodebuild", "test", "-destination", "platform=iOS Simulator,name=X"}
+	for _, test := range []struct {
+		flags []string
+		want  int
+	}{
+		{nil, 2},
+		{[]string{"--weight", "1"}, 1}, // An explicit weight always wins.
+		{[]string{"--lane", "install"}, 1},
+	} {
+		args := append(append(test.flags, "--"), command...)
+		opts, err := parse(args, &bytes.Buffer{})
+		if err != nil || opts.weight != test.want {
+			t.Fatalf("parse(%q) weight %d, %v; want %d", args, opts.weight, err, test.want)
+		}
+	}
+}
+
 func TestBypassIgnoresConfig(t *testing.T) {
 	isolateHome(t)
 	writeRunConfig(t, "this is not TOML")
