@@ -359,6 +359,8 @@ func monitor(store *store, job *jobRecord, command *exec.Cmd, done <-chan struct
 			if rss > job.PeakRSSBytes {
 				job.PeakRSSBytes = rss
 			}
+		} else {
+			job.missedSample = true
 		}
 		if err != nil && !reported {
 			fmt.Fprintln(out, "baton: RSS sampling unavailable:", err)

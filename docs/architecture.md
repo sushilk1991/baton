@@ -406,7 +406,9 @@ The command signature is SHA-256 of JSON-encoded argv and cwd. This preserves
 argument boundaries and separates project builds. Plaintext argv is not
 persisted because arguments can contain credentials. RSS is sampled every
 100 ms across the root and its current descendants: Linux `/proc/*/stat`,
-macOS `ps -axo pid=,ppid=,rss=`, Windows Toolhelp plus working-set counters.
+macOS `proc_info` system calls on that tree only, Windows Toolhelp plus
+working-set counters. Only `ps` can read another user's process on macOS, so
+a tree with a `sudo` child is sampled with `ps -axo pid=,ppid=,rss=` instead.
 Unix wait rusage also captures the root peak for short-lived commands.
 Sampling can miss short-lived or reparented descendants and inaccessible
 processes; it is a prediction, not an enforced memory limit.

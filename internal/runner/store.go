@@ -53,6 +53,8 @@ type jobRecord struct {
 	ShellPID   int    `json:"shell_pid,omitempty"`
 	ShellStart string `json:"shell_start,omitempty"`
 	Nested     bool   `json:"nested"`
+	// missedSample means the true peak may be higher than the recorded one.
+	missedSample bool
 }
 
 type store struct{ root string }
@@ -216,6 +218,9 @@ func (store *store) finish(ctx context.Context, job jobRecord) error {
 	}
 	previous := learned[job.Signature]
 	value := job.PeakRSSBytes
+	if job.missedSample && value < previous {
+		return nil // An incomplete peak must not shrink the budget.
+	}
 	if previous != 0 {
 		// alpha=1/4, written as a difference to avoid uint64 overflow.
 		if value >= previous {
