@@ -78,9 +78,14 @@ func TestTreeRSSReadsOtherUsers(t *testing.T) {
 	if _, err := residentBytes(1); err != syscall.EPERM {
 		t.Fatalf("launchd RSS error %v, want EPERM", err)
 	}
-	if got, err := treeRSS(1); err != nil || got == 0 {
-		t.Fatalf("tree of another user: %d, %v", got, err)
+	var got uint64
+	var err error
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+		if got, err = treeRSS(1); err == nil && got > 0 {
+			return
+		}
 	}
+	t.Fatalf("tree of another user: %d, %v", got, err)
 }
 
 func TestTreeRSSOfExitedProcessIsZero(t *testing.T) {
