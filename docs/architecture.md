@@ -1106,7 +1106,8 @@ The shared `~/.agents/AGENTS.md` snippet is available to other integrations.
 The Claude hook returns only `updatedInput`, preserving other tool fields.
 It prefixes the original command with
 `baton hold --lane install --pid $$ && ` (using the installed binary's
-quoted absolute path). Claude's existing Bash or zsh parses the original
+quoted absolute path), adding `--weight N` when simulator tests need more
+than one slot. Claude's existing Bash or zsh parses the original
 text at top level. Snapshot functions such as `nvm`, working-directory
 changes, and `&>` retain that shell's semantics. `$SHELL` is ignored: it can
 name tcsh even when Claude executes Bash. The original never enters baton's

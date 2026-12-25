@@ -157,6 +157,64 @@ func TestHookExecutables(t *testing.T) {
 	}
 }
 
+// The hold covers the shims inside it, so it must carry their weight. The
+// rewritten command must also pass through the hook again unchanged.
+func TestHookWeighsSimulators(t *testing.T) {
+	if !holdSupported {
+		t.Skip("the hook requires baton hold")
+	}
+	isolate(t)
+	path := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "baton", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("[lanes.build]\nslots = 4\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	const simulator = "xcodebuild test -scheme App -destination 'platform=iOS Simulator,name=iPhone 17'"
+	for command, want := range map[string]string{
+		simulator:                          " --lane 'build' --weight 2 --pid $$ && ",
+		"xcodebuild build && " + simulator: " --lane 'build' --weight 2 --pid $$ && ",
+		simulator + " -parallel-testing-worker-count 5": " --lane 'build' --weight 4 --pid $$ && ",
+		"xcodebuild build -scheme App":                  " --lane 'build' --pid $$ && ",
+	} {
+		rewritten := hookCommand(t, command)
+		if !strings.HasSuffix(rewritten, want+command) {
+			t.Errorf("hook(%q) = %q, want prefix ending %q", command, rewritten, want)
+		}
+		if again := hookCommand(t, rewritten); again != "" {
+			t.Errorf("hook rewrote its own output: %q", again)
+		}
+	}
+}
+
+// hookCommand returns the hook's replacement command, or "" for none.
+func hookCommand(t *testing.T, command string) string {
+	t.Helper()
+	input, err := json.Marshal(map[string]any{"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]string{"command": command}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, diag bytes.Buffer
+	if code := Run([]string{"_hook"}, bytes.NewReader(input), &out, &diag); code != 0 {
+		t.Fatalf("hook code %d: %s", code, &diag)
+	}
+	if out.Len() == 0 {
+		return ""
+	}
+	var response struct {
+		Output struct {
+			Input struct {
+				Command string `json:"command"`
+			} `json:"updatedInput"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	return response.Output.Input.Command
+}
+
 // Without baton hold (Windows), the hook must never rewrite a command:
 // "hold ... && cmd" would skip cmd because hold always exits 1 there.
 func TestHookWithoutHold(t *testing.T) {

@@ -396,7 +396,7 @@ func TestStatusReadable(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := out.String()
-	for _, want := range []string{started.Format(localStamp + " MST"), "baton ", "1.1 MiB", "9.8 GiB/36.0 GiB", "13.0 GiB/14.0 GiB"} {
+	for _, want := range []string{started.Format("2006-01-02 15:04:05 MST"), "baton ", "1.1 MiB", "9.8 GiB/36.0 GiB", "13.0 GiB/14.0 GiB"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("status lacks %q:\n%s", want, text)
 		}
@@ -414,7 +414,7 @@ func TestStatusReadable(t *testing.T) {
 		t.Fatal(err)
 	}
 	text = out.String()
-	for _, want := range []string{ended.Format(localStamp), "CACHE", "hit", " app "} {
+	for _, want := range []string{ended.Format("2006-01-02 15:04:05"), "CACHE", "hit", " app "} {
 		if !strings.Contains(text, want) {
 			t.Errorf("history lacks %q:\n%s", want, text)
 		}

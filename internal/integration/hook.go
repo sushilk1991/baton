@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strconv"
 
 	"github.com/sushilk1991/baton/internal/config"
 )
@@ -73,7 +75,7 @@ func rewriteHook(in io.Reader, out io.Writer, policy hookPolicy) error {
 	}
 	// Only executable heads reach matchers; arguments such as grep ffmpeg do not.
 	// segments -> unwrap -> executable/verb -> first lane -> whole shell job
-	lane := hookLane(command, settings)
+	lane, weight := hookLane(command, settings)
 	if lane == "" {
 		return nil
 	}
@@ -83,7 +85,11 @@ func rewriteHook(in io.Reader, out io.Writer, policy hookPolicy) error {
 	}
 	// Keep shell syntax at top level for Claude's shell and permission checks.
 	// shell -> hold (waits for capacity) -> original (same shell snapshot)
-	wrapped := shellQuote(binary) + " hold --lane " + shellQuote(lane) + " --pid $$ && " + command
+	hold := shellQuote(binary) + " hold --lane " + shellQuote(lane)
+	if weight > 1 {
+		hold += " --weight " + strconv.Itoa(weight)
+	}
+	wrapped := hold + " --pid $$ && " + command
 	if policy == withClaudeBlock {
 		return blockedCommand(wrapped)
 	}
@@ -96,29 +102,41 @@ func rewriteHook(in io.Reader, out io.Writer, policy hookPolicy) error {
 	return json.NewEncoder(out).Encode(map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "PreToolUse", "updatedInput": request.Input}})
 }
 
-func hookLane(command string, settings *config.Config) string {
+// hookLane returns the first matching lane and the most slots any of its
+// segments needs: one hold covers the whole command, and shims inside it
+// reuse that hold instead of reserving their own weight.
+func hookLane(command string, settings *config.Config) (string, int) {
 	// Recognize our exact prefix on repeated PreToolUse evaluation. The
 	// original remains separate shell syntax; no permission is granted here.
 	segments := shellSegments(command)
 	if len(segments) > 0 && holdPrefix(segments[0]) {
-		return ""
+		return "", 0
 	}
 	// An explicit reservation protects its segment, not later bare commands.
 	// AutoLane skips baton by name; the invoked binary, even renamed
 	// (/opt/tools/baton-dev), is skipped here by its own basename.
 	binary, _ := invokedBinary()
+	first, weight := "", 1
 	for _, segment := range segments {
 		if executable := config.Executable(segment); binary != "" && executable != "" && filepath.Base(executable) == filepath.Base(binary) {
 			continue
 		}
-		if lane := settings.AutoLane(segment); lane != "" {
-			return lane
+		lane := settings.AutoLane(segment)
+		if first == "" {
+			first = lane
+		}
+		if lane != "" && lane == first {
+			weight = max(weight, config.AutoWeight(segment, settings.Lane(lane).MaxWeight))
 		}
 	}
-	return ""
+	return first, weight
 }
 
+// holdPrefix matches BINARY hold --lane L [--weight N] --pid $$.
 func holdPrefix(words []string) bool {
+	if len(words) == 8 && words[4] == "--weight" {
+		words = slices.Concat(words[:4], words[6:])
+	}
 	if len(words) != 6 || words[1] != "hold" || words[2] != "--lane" || words[4] != "--pid" || words[5] != "$$" {
 		return false
 	}

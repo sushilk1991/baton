@@ -29,6 +29,7 @@ func Hold(args []string, out, diagnostics io.Writer) int {
 	flags.SetOutput(diagnostics)
 	name := flags.String("lane", "", "lane to reserve")
 	pid := flags.Int("pid", 0, "calling shell PID")
+	weight := flags.Int("weight", 1, "slots to reserve")
 	watch := flags.String("watch", "", "internal shell birth token")
 	setUsage(flags, holdSynopsis, "")
 	if err := flags.Parse(args); err != nil {
@@ -37,7 +38,7 @@ func Hold(args []string, out, diagnostics io.Writer) int {
 		}
 		return exitUsage
 	}
-	if *name == "" || *pid <= 1 || len(flags.Args()) != 0 {
+	if *name == "" || *pid <= 1 || *weight < 1 || len(flags.Args()) != 0 {
 		fmt.Fprintln(diagnostics, "usage: "+holdSynopsis)
 		return exitUsage
 	}
@@ -54,7 +55,7 @@ func Hold(args []string, out, diagnostics io.Writer) int {
 		if shell.Start != *watch {
 			return exitFailure
 		}
-		err = holdShell(ctx, *name, shell, out, diagnostics)
+		err = holdShell(ctx, *name, *weight, shell, out, diagnostics)
 	} else {
 		// Only an actual ancestor can lend its shell lifetime to this caller.
 		if !shellAncestor(ctx, shell) {
@@ -67,7 +68,7 @@ func Hold(args []string, out, diagnostics io.Writer) int {
 			fmt.Fprintf(diagnostics, "baton hold: %v\nbaton hold: running unqueued; fix the config or set BATON=off\n", err)
 			return 0
 		}
-		err = startHold(ctx, *name, shell, diagnostics)
+		err = startHold(ctx, *name, *weight, shell, diagnostics)
 	}
 	if err != nil {
 		fmt.Fprintln(diagnostics, "baton hold:", err)
@@ -76,7 +77,7 @@ func Hold(args []string, out, diagnostics io.Writer) int {
 	return 0
 }
 
-func startHold(ctx context.Context, name string, shell process.Info, diagnostics io.Writer) error {
+func startHold(ctx context.Context, name string, weight int, shell process.Info, diagnostics io.Writer) error {
 	root, err := stateRoot()
 	if err != nil {
 		return err
@@ -101,7 +102,7 @@ func startHold(ctx context.Context, name string, shell process.Info, diagnostics
 	// The keeper has no terminal or user pipes after readiness. Its own
 	// session survives Ctrl-C; only the shell's birth identity ends the hold.
 	// shell -> hold -> keeper --ready--> hold exits; keeper watches shell
-	command := exec.Command(binary, "hold", "--lane", name, "--pid", strconv.Itoa(shell.PID), "--watch", shell.Start)
+	command := exec.Command(binary, "hold", "--lane", name, "--weight", strconv.Itoa(weight), "--pid", strconv.Itoa(shell.PID), "--watch", shell.Start)
 	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	reader, writer, err := os.Pipe()
 	if err != nil {
@@ -124,7 +125,7 @@ func startHold(ctx context.Context, name string, shell process.Info, diagnostics
 	return errors.Join(errors.New("keeper exited before admission"), scanner.Err(), command.Wait())
 }
 
-func holdShell(parent context.Context, name string, shell process.Info, out, diagnostics io.Writer) error {
+func holdShell(parent context.Context, name string, weight int, shell process.Info, out, diagnostics io.Writer) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	stopped := make(chan struct{})
@@ -146,7 +147,7 @@ func holdShell(parent context.Context, name string, shell process.Info, out, dia
 		}
 	}()
 	defer func() { cancel(); <-stopped }()
-	opts, err := parse([]string{"--lane", name, "--label", "shell hold", "--", "baton hold"}, diagnostics)
+	opts, err := parse([]string{"--lane", name, "--weight", strconv.Itoa(weight), "--label", "shell hold", "--", "baton hold"}, diagnostics)
 	if err != nil {
 		return err
 	}
