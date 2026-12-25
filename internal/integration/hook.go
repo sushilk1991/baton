@@ -75,7 +75,7 @@ func rewriteHook(in io.Reader, out io.Writer, policy hookPolicy) error {
 	}
 	// Only executable heads reach matchers; arguments such as grep ffmpeg do not.
 	// segments -> unwrap -> executable/verb -> first lane -> whole shell job
-	lane, weight := hookLane(command, settings)
+	lane, weight, concurrent := hookLane(command, settings)
 	if lane == "" {
 		return nil
 	}
@@ -89,7 +89,13 @@ func rewriteHook(in io.Reader, out io.Writer, policy hookPolicy) error {
 	if weight > 1 {
 		hold += " --weight " + strconv.Itoa(weight)
 	}
-	wrapped := hold + " --pid $$ && " + command
+	body := command
+	if concurrent {
+		// In hold && a & b, the shell backgrounds the hold with a, and b can
+		// then queue behind the hold while the hold waits for the shell.
+		body = "{ " + command + "\n}"
+	}
+	wrapped := hold + " --pid $$ && " + body
 	if policy == withClaudeBlock {
 		return blockedCommand(wrapped)
 	}
@@ -105,18 +111,19 @@ func rewriteHook(in io.Reader, out io.Writer, policy hookPolicy) error {
 // hookLane returns the first matching lane and the slots its segments need:
 // one hold covers the whole command, and shims inside it reuse that hold.
 // Simulator tests in the background add up; in sequence the largest counts.
-func hookLane(command string, settings *config.Config) (string, int) {
+func hookLane(command string, settings *config.Config) (first string, weight int, concurrent bool) {
 	// Recognize our exact prefix on repeated PreToolUse evaluation. The
 	// original remains separate shell syntax; no permission is granted here.
 	segments, concurrent := shellSegments(command)
 	if len(segments) > 0 && holdPrefix(segments[0]) {
-		return "", 0
+		return "", 0, false
 	}
 	// An explicit reservation protects its segment, not later bare commands.
 	// AutoLane skips baton by name; the invoked binary, even renamed
 	// (/opt/tools/baton-dev), is skipped here by its own basename.
 	binary, _ := invokedBinary()
-	first, weight, total := "", 1, 0
+	weight = 1
+	total := 0
 	for _, segment := range segments {
 		if executable := config.Executable(segment); binary != "" && executable != "" && filepath.Base(executable) == filepath.Base(binary) {
 			continue
@@ -135,7 +142,7 @@ func hookLane(command string, settings *config.Config) (string, int) {
 		}
 		weight = min(max(weight, slots, total), limit)
 	}
-	return first, weight
+	return first, weight, concurrent
 }
 
 // holdPrefix matches BINARY hold --lane L [--weight N] --pid $$.

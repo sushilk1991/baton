@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -183,11 +184,40 @@ func TestHookWeighsSimulators(t *testing.T) {
 		"xcodebuild build -scheme App":                  " --lane 'build' --pid $$ && ",
 	} {
 		rewritten := hookCommand(t, command)
-		if !strings.HasSuffix(rewritten, want+command) {
+		if !strings.HasSuffix(rewritten, want+command) && !strings.HasSuffix(rewritten, want+"{ "+command+"\n}") {
 			t.Errorf("hook(%q) = %q, want prefix ending %q", command, rewritten, want)
 		}
 		if again := hookCommand(t, rewritten); again != "" {
 			t.Errorf("hook rewrote its own output: %q", again)
+		}
+	}
+}
+
+// The whole command must wait for the hold. In hold && a & b, b starts first,
+// queues behind the hold, and the hold never ends because the shell waits.
+func TestHookHoldsBackgroundCommands(t *testing.T) {
+	if !holdSupported {
+		t.Skip("the hook requires baton hold")
+	}
+	isolate(t)
+	const suffix = " --lane 'install' --pid $$ && "
+	for command, want := range map[string]string{
+		"npm install & echo b & wait":    suffix + "{ npm install & echo b & wait\n}",
+		"npm install & wait # both done": suffix + "{ npm install & wait # both done\n}",
+		"npm install && echo b":          suffix + "npm install && echo b",
+		"npm install 2>&1 | tail":        suffix + "npm install 2>&1 | tail",
+		"npm install &> log":             suffix + "npm install &> log",
+	} {
+		rewritten := hookCommand(t, command)
+		if !strings.HasSuffix(rewritten, want) {
+			t.Errorf("hook(%q) = %q, want suffix %q", command, rewritten, want)
+		}
+		// Stand in for the hold: nothing may print before it is done.
+		_, body, _ := strings.Cut(rewritten, " && ")
+		body = strings.ReplaceAll(strings.ReplaceAll(body, "npm install", "echo a"), "&> log", "")
+		output, err := exec.Command("bash", "-c", "{ sleep 0.1; echo held; } && "+body).CombinedOutput()
+		if err != nil || !strings.HasPrefix(string(output), "held\n") {
+			t.Errorf("%q ran before the hold: %q, %v", command, output, err)
 		}
 	}
 }

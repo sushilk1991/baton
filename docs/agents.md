@@ -73,7 +73,8 @@ an explicit-lane prefix, followed by the original text:
 baton hold --lane encode --pid $$ && ffmpeg -i in.mp4 out.mp4
 ```
 
-Simulator tests add `--weight N` for the slots they need. The hook
+Simulator tests add `--weight N` for the slots they need. A command that
+uses `&` is wrapped in `{ ...; }` so that all of it waits for the hold. The hook
 preserves other tool-input fields. It never returns an `allow` decision,
 so normal Claude permissions still apply. Segments already executing
 `baton run` are skipped; `BATON=off` bypasses the hook. A temporary keeper
