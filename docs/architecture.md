@@ -1116,7 +1116,7 @@ name tcsh even when Claude executes Bash. The original never enters baton's
 argv or a new interpreter's `-c` argument. The hook emits no permission
 approval; the original remains visible as shell syntax to Claude's normal
 permission checks. Tests inspect that structure and execute it in real
-shells; a live Claude permission-policy session remains unverified.
+shells, and a live Claude Code session accepted the rewrite in auto mode.
 The blocking alternative (`--claude-hook-block`) exits 2 with the same
 prefixed command for clients without input-rewrite support.
 

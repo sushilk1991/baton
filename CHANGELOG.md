@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.1.3 (2026-12-25)
+
+### Added
+
+- `xcodebuild` tests on a simulator now take two lane slots per simulator
+  (destinations or parallel workers, whichever is more), up to the lane's
+  `max_weight`.
+  Four test runs started together in a four-slot lane now run two at a
+  time. An explicit `--weight` still wins.
+- `baton hold` accepts `--weight N`. The Claude hook uses it for simulator
+  tests and adds up those a command starts with `&`.
+
+### Fixed
+
+- The Claude hook wraps a command that uses `&` in `{ ...; }`, so all of
+  it waits for the hold. Before, a later part could queue behind the hold
+  while the hold waited for the shell to exit.
+- A run whose memory samples failed no longer lowers the learned memory
+  budget, since it may have missed its peak.
+- On macOS, headless Chrome no longer leaves a copy of its app bundle
+  behind on each launch.
+
+### Changed
+
+- On macOS, memory sampling reads the kernel directly instead of starting
+  `ps` each time. A 10-second job used about 0.2 s of CPU for sampling
+  instead of about 3 s. Trees with another user's processes still use `ps`.
+
 ## v0.1.2 (2026-11-13)
 
 ### Fixed

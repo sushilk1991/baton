@@ -104,8 +104,14 @@ every command unchanged.
 For clients without input-rewrite support, install with
 `baton init --yes --claude-hook-block` instead. That hook exits 2 and prints
 the exact queued command on stderr. Retrying that command passes through.
-The hook's JSON and shell execution are tested; loading it inside a real
-Claude session remains unverified.
+The hook's JSON and shell execution are tested, and a real Claude Code
+2.1.358 session ran the rewritten command, also in auto mode. A command that
+queues past the Bash tool's timeout moves to the background and finishes
+there.
+
+Claude Code runs matching hooks in parallel and keeps one rewrite. If another
+Bash hook also rewrites commands, baton's may be dropped without a warning:
+call both from one hook, baton first, and pass its result to the other.
 
 ## Read-only MCP server
 
