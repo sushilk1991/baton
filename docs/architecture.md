@@ -404,8 +404,8 @@ argument boundaries and separates project builds. Plaintext argv is not
 persisted because arguments can contain credentials. RSS is sampled every
 100 ms across the root and its current descendants: Linux `/proc/*/stat`,
 macOS `proc_info` system calls on that tree only, Windows Toolhelp plus
-working-set counters. macOS cannot read another user's processes, so
-children started through `sudo` count as zero there.
+working-set counters. Only `ps` can read another user's process on macOS, so
+a tree with a `sudo` child is sampled with `ps -axo pid=,ppid=,rss=` instead.
 Unix wait rusage also captures the root peak for short-lived commands.
 Sampling can miss short-lived or reparented descendants and inaccessible
 processes; it is a prediction, not an enforced memory limit.

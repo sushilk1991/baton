@@ -1,10 +1,18 @@
 package runner
 
 import (
+	"context"
 	"errors"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
+
+const rssKiB = 1024
 
 const (
 	procListPIDs    = 1 // PROC_INFO_CALL_LISTPIDS
@@ -25,31 +33,38 @@ type taskInfo struct {
 	threads, running, priority                   int32
 }
 
-// treeRSS walks root -> children -> grandchildren through the kernel. It
-// starts no process: `ps` cost a fork and a full process table per sample,
-// and timed out exactly when the machine was busiest.
+// treeRSS reads the tree from the kernel, which starts no process: ps costs a
+// fork and a full process table per sample, and times out on a busy machine.
+// Only setuid ps may read another user's process, so a tree with a sudo child
+// still uses it: a partial total would teach admission too small a budget.
 func treeRSS(root int) (uint64, error) {
-	rss, err := residentBytes(root)
-	if err != nil {
-		return 0, err
+	rss, err := kernelTreeRSS(root)
+	if errors.Is(err, syscall.EPERM) {
+		return psTreeRSS(root)
 	}
-	rows := []processRow{{pid: root, rss: rss}}
+	return rss, err
+}
+
+// kernelTreeRSS walks root -> children -> grandchildren.
+func kernelTreeRSS(root int) (uint64, error) {
+	rows := []processRow{{pid: root}}
 	seen := map[int]bool{root: true}
 	for index := 0; index < len(rows); index++ {
 		parent := rows[index].pid
+		rss, err := residentBytes(parent)
+		if err != nil {
+			return 0, err
+		}
+		rows[index].rss = rss
 		children, err := childPIDs(parent)
 		if err != nil {
 			return 0, err
 		}
 		for _, pid := range children {
-			if seen[pid] {
-				continue // A reused PID can appear under two parents in one walk.
+			if !seen[pid] { // A reused PID can appear under two parents in one walk.
+				seen[pid] = true
+				rows = append(rows, processRow{pid: pid, parent: parent})
 			}
-			seen[pid] = true
-			// A child that exited, or another user's (sudo), counts as zero;
-			// its own children are still walked.
-			rss, _ := residentBytes(pid)
-			rows = append(rows, processRow{pid: pid, parent: parent, rss: rss})
 		}
 	}
 	return sumTree(rows, root), nil
@@ -90,4 +105,36 @@ func childPIDs(parent int) ([]int, error) {
 		}
 		return pids, nil
 	}
+}
+
+func psTreeRSS(pid int) (uint64, error) {
+	// ps exposes all parent/RSS pairs without cgo. Fix locale and deadline;
+	// its own process is a child of baton, not of the measured command.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	command := exec.CommandContext(ctx, "/bin/ps", "-axo", "pid=,ppid=,rss=")
+	command.Env = append(os.Environ(), "LC_ALL=C")
+	data, err := command.Output()
+	if err != nil {
+		return 0, err
+	}
+	return sumTree(parsePS(string(data)), pid), nil
+}
+
+func parsePS(data string) []processRow {
+	var rows []processRow
+	for _, line := range strings.Split(data, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 3 {
+			continue
+		}
+		pid, firstErr := strconv.Atoi(fields[0])
+		parent, secondErr := strconv.Atoi(fields[1])
+		rss, thirdErr := strconv.ParseUint(fields[2], 10, 64)
+		if firstErr != nil || secondErr != nil || thirdErr != nil || rss > ^uint64(0)/rssKiB {
+			continue
+		}
+		rows = append(rows, processRow{pid: pid, parent: parent, rss: rss * rssKiB})
+	}
+	return rows
 }
