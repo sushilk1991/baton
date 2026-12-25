@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -155,6 +156,97 @@ func TestHookExecutables(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The hold covers the shims inside it, so it must carry their weight. The
+// rewritten command must also pass through the hook again unchanged.
+func TestHookWeighsSimulators(t *testing.T) {
+	if !holdSupported {
+		t.Skip("the hook requires baton hold")
+	}
+	isolate(t)
+	path := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "baton", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("[lanes.build]\nslots = 4\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	const simulator = "xcodebuild test -scheme App -destination 'platform=iOS Simulator,name=iPhone 17'"
+	for command, want := range map[string]string{
+		simulator:                                       " --lane 'build' --weight 2 --pid $$ && ",
+		"xcodebuild build && " + simulator:              " --lane 'build' --weight 2 --pid $$ && ",
+		simulator + " && " + simulator:                  " --lane 'build' --weight 2 --pid $$ && ",
+		simulator + " & " + simulator + " & wait":       " --lane 'build' --weight 4 --pid $$ && ",
+		simulator + " > log 2>&1; " + simulator:         " --lane 'build' --weight 2 --pid $$ && ",
+		"pnpm exec " + simulator:                        " --lane 'build' --weight 2 --pid $$ && ",
+		simulator + " -parallel-testing-worker-count 5": " --lane 'build' --weight 4 --pid $$ && ",
+		"xcodebuild build -scheme App":                  " --lane 'build' --pid $$ && ",
+	} {
+		rewritten := hookCommand(t, command)
+		if !strings.HasSuffix(rewritten, want+command) && !strings.HasSuffix(rewritten, want+"{ "+command+"\n}") {
+			t.Errorf("hook(%q) = %q, want prefix ending %q", command, rewritten, want)
+		}
+		if again := hookCommand(t, rewritten); again != "" {
+			t.Errorf("hook rewrote its own output: %q", again)
+		}
+	}
+}
+
+// The whole command must wait for the hold. In hold && a & b, b starts first,
+// queues behind the hold, and the hold never ends because the shell waits.
+func TestHookHoldsBackgroundCommands(t *testing.T) {
+	if !holdSupported {
+		t.Skip("the hook requires baton hold")
+	}
+	isolate(t)
+	const suffix = " --lane 'install' --pid $$ && "
+	for command, want := range map[string]string{
+		"npm install & echo b & wait":    suffix + "{ npm install & echo b & wait\n}",
+		"npm install & wait # both done": suffix + "{ npm install & wait # both done\n}",
+		"npm install && echo b":          suffix + "npm install && echo b",
+		"npm install 2>&1 | tail":        suffix + "npm install 2>&1 | tail",
+		"npm install &> log":             suffix + "npm install &> log",
+	} {
+		rewritten := hookCommand(t, command)
+		if !strings.HasSuffix(rewritten, want) {
+			t.Errorf("hook(%q) = %q, want suffix %q", command, rewritten, want)
+		}
+		// Stand in for the hold: nothing may print before it is done.
+		_, body, _ := strings.Cut(rewritten, " && ")
+		body = strings.ReplaceAll(strings.ReplaceAll(body, "npm install", "echo a"), "&> log", "")
+		output, err := exec.Command("bash", "-c", "{ sleep 0.1; echo held; } && "+body).CombinedOutput()
+		if err != nil || !strings.HasPrefix(string(output), "held\n") {
+			t.Errorf("%q ran before the hold: %q, %v", command, output, err)
+		}
+	}
+}
+
+// hookCommand returns the hook's replacement command, or "" for none.
+func hookCommand(t *testing.T, command string) string {
+	t.Helper()
+	input, err := json.Marshal(map[string]any{"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]string{"command": command}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, diag bytes.Buffer
+	if code := Run([]string{"_hook"}, bytes.NewReader(input), &out, &diag); code != 0 {
+		t.Fatalf("hook code %d: %s", code, &diag)
+	}
+	if out.Len() == 0 {
+		return ""
+	}
+	var response struct {
+		Output struct {
+			Input struct {
+				Command string `json:"command"`
+			} `json:"updatedInput"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	return response.Output.Input.Command
 }
 
 // Without baton hold (Windows), the hook must never rewrite a command:

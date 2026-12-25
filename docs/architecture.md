@@ -255,7 +255,10 @@ learning. `BATON=off` skips scheduling and telemetry.
 Default capacity follows the spec's RAM/core formulas; unknown lane names
 have one slot. Render capacity uses effective RAM from the pressure provider,
 with one slot if probing fails. Configuration can override these defaults.
-`--weight` must fit the lane. `--mem` accepts bytes and binary K/M/G units,
+`--weight` must fit the lane. When omitted it is 1, except for `xcodebuild
+test` and `test-without-building` on simulators: those take 2 slots per
+simulator (destinations or parallel workers, whichever is more), capped at
+the lane's `max_weight`. `--mem` accepts bytes and binary K/M/G units,
 including decimal quantities that resolve to whole bytes, such as `1.5G`.
 Explicit memory overrides a learned prediction. Cache flags belong to the
 later cache item.
@@ -1105,7 +1108,8 @@ The shared `~/.agents/AGENTS.md` snippet is available to other integrations.
 The Claude hook returns only `updatedInput`, preserving other tool fields.
 It prefixes the original command with
 `baton hold --lane install --pid $$ && ` (using the installed binary's
-quoted absolute path). Claude's existing Bash or zsh parses the original
+quoted absolute path), adding `--weight N` when simulator tests need more
+than one slot. Claude's existing Bash or zsh parses the original
 text at top level. Snapshot functions such as `nvm`, working-directory
 changes, and `&>` retain that shell's semantics. `$SHELL` is ignored: it can
 name tcsh even when Claude executes Bash. The original never enters baton's

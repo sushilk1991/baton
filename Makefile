@@ -23,8 +23,9 @@ lint:
 	fi
 
 # The race detector requires cgo; shipped binaries below never use it.
+# A fixed zone off UTC lets tests tell local time from UTC on any machine.
 test:
-	CGO_ENABLED=1 "$(GO)" test -race ./...
+	TZ=Asia/Kolkata CGO_ENABLED=1 "$(GO)" test -race ./...
 
 # Build each release target serially and stop on the first compiler failure.
 cross-build:

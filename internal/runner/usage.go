@@ -12,7 +12,7 @@ const (
 	runExample      = "baton run --lane render --mem 4G -- npx remotion render Main out.mp4"
 	statusSynopsis  = "baton status [--json | --line] [--watch]"
 	historySynopsis = "baton history [--json] [--since 24h] [--lane L]"
-	holdSynopsis    = "baton hold --lane L --pid $$"
+	holdSynopsis    = "baton hold --lane L [--weight N] --pid $$"
 )
 
 // errReported marks a failure that is already on stderr, such as a flag
