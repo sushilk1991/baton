@@ -383,10 +383,9 @@ func TestStatusTextSafety(t *testing.T) {
 
 // Plain status is read at a glance: binary units, repo names, local time.
 func TestStatusReadable(t *testing.T) {
-	restore := time.Local
-	time.Local = time.FixedZone("TST", 5*3600+1800)
-	t.Cleanup(func() { time.Local = restore })
 	at := time.Date(2026, 10, 29, 12, 18, 23, 0, time.UTC)
+	// Swapping time.Local instead would race with timers of earlier tests.
+	started, ended := at.Local(), at.Add(3*time.Second).Local()
 	view := statusView{
 		Time:    at,
 		Memory:  memoryView{Pressure: pressure.Normal, TotalBytes: 36 << 30, AvailableBytes: 10498293760, SwapTotalBytes: 14 << 30, SwapUsedBytes: 13 << 30},
@@ -397,7 +396,7 @@ func TestStatusReadable(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := out.String()
-	for _, want := range []string{"2026-10-29 17:48:23 TST", "baton ", "1.1 MiB", "9.8 GiB/36.0 GiB", "13.0 GiB/14.0 GiB"} {
+	for _, want := range []string{started.Format(localStamp + " MST"), "baton ", "1.1 MiB", "9.8 GiB/36.0 GiB", "13.0 GiB/14.0 GiB"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("status lacks %q:\n%s", want, text)
 		}
@@ -415,7 +414,7 @@ func TestStatusReadable(t *testing.T) {
 		t.Fatal(err)
 	}
 	text = out.String()
-	for _, want := range []string{"2026-10-29 17:48:26", "CACHE", "hit", " app "} {
+	for _, want := range []string{ended.Format(localStamp), "CACHE", "hit", " app "} {
 		if !strings.Contains(text, want) {
 			t.Errorf("history lacks %q:\n%s", want, text)
 		}
