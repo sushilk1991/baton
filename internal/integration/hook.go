@@ -102,13 +102,13 @@ func rewriteHook(in io.Reader, out io.Writer, policy hookPolicy) error {
 	return json.NewEncoder(out).Encode(map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "PreToolUse", "updatedInput": request.Input}})
 }
 
-// hookLane returns the first matching lane and the most slots any of its
-// segments needs: one hold covers the whole command, and shims inside it
-// reuse that hold instead of reserving their own weight.
+// hookLane returns the first matching lane and the slots its segments need:
+// one hold covers the whole command, and shims inside it reuse that hold.
+// Simulator tests in the background add up; in sequence the largest counts.
 func hookLane(command string, settings *config.Config) (string, int) {
 	// Recognize our exact prefix on repeated PreToolUse evaluation. The
 	// original remains separate shell syntax; no permission is granted here.
-	segments := shellSegments(command)
+	segments, concurrent := shellSegments(command)
 	if len(segments) > 0 && holdPrefix(segments[0]) {
 		return "", 0
 	}
@@ -116,7 +116,7 @@ func hookLane(command string, settings *config.Config) (string, int) {
 	// AutoLane skips baton by name; the invoked binary, even renamed
 	// (/opt/tools/baton-dev), is skipped here by its own basename.
 	binary, _ := invokedBinary()
-	first, weight := "", 1
+	first, weight, total := "", 1, 0
 	for _, segment := range segments {
 		if executable := config.Executable(segment); binary != "" && executable != "" && filepath.Base(executable) == filepath.Base(binary) {
 			continue
@@ -125,9 +125,15 @@ func hookLane(command string, settings *config.Config) (string, int) {
 		if first == "" {
 			first = lane
 		}
-		if lane != "" && lane == first {
-			weight = max(weight, config.AutoWeight(segment, settings.Lane(lane).MaxWeight))
+		if lane == "" || lane != first {
+			continue
 		}
+		limit := settings.Lane(lane).MaxWeight
+		slots := config.AutoWeight(segment, limit)
+		if concurrent && slots > 1 {
+			total += slots
+		}
+		weight = min(max(weight, slots, total), limit)
 	}
 	return first, weight
 }

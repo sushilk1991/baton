@@ -173,8 +173,12 @@ func TestHookWeighsSimulators(t *testing.T) {
 	}
 	const simulator = "xcodebuild test -scheme App -destination 'platform=iOS Simulator,name=iPhone 17'"
 	for command, want := range map[string]string{
-		simulator:                          " --lane 'build' --weight 2 --pid $$ && ",
-		"xcodebuild build && " + simulator: " --lane 'build' --weight 2 --pid $$ && ",
+		simulator:                                       " --lane 'build' --weight 2 --pid $$ && ",
+		"xcodebuild build && " + simulator:              " --lane 'build' --weight 2 --pid $$ && ",
+		simulator + " && " + simulator:                  " --lane 'build' --weight 2 --pid $$ && ",
+		simulator + " & " + simulator + " & wait":       " --lane 'build' --weight 4 --pid $$ && ",
+		simulator + " > log 2>&1; " + simulator:         " --lane 'build' --weight 2 --pid $$ && ",
+		"pnpm exec " + simulator:                        " --lane 'build' --weight 2 --pid $$ && ",
 		simulator + " -parallel-testing-worker-count 5": " --lane 'build' --weight 4 --pid $$ && ",
 		"xcodebuild build -scheme App":                  " --lane 'build' --pid $$ && ",
 	} {

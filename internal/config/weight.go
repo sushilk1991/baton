@@ -2,6 +2,7 @@ package config
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -36,10 +37,14 @@ var simulatorID = regexp.MustCompile(`(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]
 // The result never exceeds limit, the lane's max_weight, so a large run
 // waits for that many slots instead of failing.
 func AutoWeight(args []string, limit int) int {
+	// The head names the tool that runs, also behind a launcher such as
+	// pnpm exec, and is empty for read-only commands.
 	words := unwrapCommand(args)
-	if len(words) == 0 || programName(words[0]) != "xcodebuild" || readOnlyCommand(words) {
+	start := slices.IndexFunc(words, isXcodebuild)
+	if start < 0 || !slices.Contains(commandHead(words), "xcodebuild") {
 		return 1
 	}
+	words = words[start:]
 	testing, parallel := false, true
 	simulators, exact, most := 0, 0, 0
 	for index := 1; index < len(words); index++ {
@@ -76,6 +81,8 @@ func AutoWeight(args []string, limit int) int {
 	}
 	return max(1, min(simulators*simulatorWeight, limit))
 }
+
+func isXcodebuild(word string) bool { return programName(word) == "xcodebuild" }
 
 // workerCount caps at limit so the later multiplication cannot overflow.
 func workerCount(value string, limit int) int {

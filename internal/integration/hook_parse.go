@@ -4,9 +4,10 @@ import "strings"
 
 const batonDisabled = "off"
 
-func shellSegments(command string) [][]string {
+// shellSegments returns each command's words, and whether & puts any of them
+// in the background, where they run alongside the rest.
+func shellSegments(command string) (segments [][]string, concurrent bool) {
 	// Read literal words and control operators only; never expand shell text.
-	var segments [][]string
 	var words []string
 	var word strings.Builder
 	var quote rune
@@ -64,7 +65,7 @@ func shellSegments(command string) [][]string {
 		}
 		if char == '<' || char == '>' {
 			if char == '<' && index+1 < len(chars) && chars[index+1] == '<' {
-				return nil // Here-doc bodies need a shell parser; leave them opaque.
+				return nil, false // Here-doc bodies need a shell parser; leave them opaque.
 			}
 			if strings.Trim(word.String(), "0123456789") == "" {
 				word.Reset()
@@ -81,6 +82,11 @@ func shellSegments(command string) [][]string {
 			finish()
 			segments = append(segments, words)
 			words = nil
+			if char == '&' && index+1 < len(chars) && chars[index+1] == '&' {
+				index++ // && runs in order.
+			} else if char == '&' {
+				concurrent = true
+			}
 			continue
 		}
 		if strings.ContainsRune(" \t\r", char) {
@@ -91,8 +97,8 @@ func shellSegments(command string) [][]string {
 		started = true
 	}
 	if quote != 0 || escaped {
-		return nil
+		return nil, false
 	}
 	finish()
-	return append(segments, words)
+	return append(segments, words), concurrent
 }

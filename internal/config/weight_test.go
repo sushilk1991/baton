@@ -25,6 +25,9 @@ func TestAutoWeight(t *testing.T) {
 		{"xcodebuild test -destination " + uuid + " -parallel-testing-enabled YES -parallel-testing-worker-count 3", 8, 6},
 		{"xcodebuild test -destination " + uuid + " -maximum-parallel-testing-workers 5", 4, 4},
 		{"xcodebuild test -destination " + uuid + " -parallel-testing-enabled NO -parallel-testing-worker-count 5", 4, 2},
+		{"pnpm exec xcodebuild test -destination " + uuid, 4, 2},
+		{"uv run -- nice xcodebuild test -destination " + uuid, 4, 2},
+		{"npm run build xcodebuild test -destination " + uuid, 4, 1},
 		// Option values are names, not actions.
 		{"xcodebuild build-for-testing -scheme test -configuration test -destination " + uuid, 4, 1},
 		{"xcodebuild -scheme test test -destination " + uuid, 4, 2},
