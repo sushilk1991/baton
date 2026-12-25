@@ -107,6 +107,28 @@ func TestSignature(t *testing.T) {
 	}
 }
 
+// A run whose samples failed at the peak must not shrink the budget.
+func TestMissedSampleKeepsBudget(t *testing.T) {
+	store, err := newStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		peak   uint64
+		missed bool
+		want   uint64
+	}{{8000, false, 8000}, {1000, true, 8000}, {12000, true, 9000}, {1000, false, 7000}} {
+		job := jobRecord{Signature: "test", PeakRSSBytes: step.peak, missedSample: step.missed}
+		if err := store.finish(context.Background(), job); err != nil {
+			t.Fatal(err)
+		}
+		learned, err := store.readLearned()
+		if err != nil || learned["test"] != step.want {
+			t.Fatalf("after %+v: learned %d, %v", step, learned["test"], err)
+		}
+	}
+}
+
 func TestHistoryLearning(t *testing.T) {
 	isolateHome(t)
 	store, err := newStore(t.TempDir())

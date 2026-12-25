@@ -33,15 +33,18 @@ func TestTreeRSSCountsDescendants(t *testing.T) {
 	// A new process shows up before its memory does, so wait for the kernel
 	// walk to agree with ps on a tree of three.
 	var kernel, ps uint64
+	var psErr error
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		if treeSize(t, root) != 3 {
 			continue
 		}
-		var kernelErr, psErr error
+		var kernelErr error
 		kernel, kernelErr = kernelTreeRSS(root)
-		ps, psErr = psTreeRSS(root)
-		if kernelErr != nil || psErr != nil {
-			t.Fatalf("kernel: %v, ps: %v", kernelErr, psErr)
+		if kernelErr != nil {
+			t.Fatal(kernelErr)
+		}
+		if ps, psErr = psTreeRSS(root); psErr != nil {
+			continue // ps can time out on a busy machine.
 		}
 		alone, err := residentBytes(root)
 		if err != nil {
@@ -51,7 +54,7 @@ func TestTreeRSSCountsDescendants(t *testing.T) {
 			return
 		}
 	}
-	t.Fatalf("tree RSS: kernel %d, ps %d", kernel, ps)
+	t.Fatalf("tree RSS: kernel %d, ps %d, %v", kernel, ps, psErr)
 }
 
 func treeSize(t *testing.T, root int) int {
